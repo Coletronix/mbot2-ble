@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b8cff"/>
+      <stop offset="1" stop-color="#1257c7"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+
+  <!-- upload arrow above the robot -->
+  <g fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 92 V40"/>
+    <path d="M104 62 L128 38 L152 62"/>
+  </g>
+
+  <!-- wheels -->
+  <rect x="38" y="150" width="30" height="62" rx="12" fill="#0b2f6b"/>
+  <rect x="188" y="150" width="30" height="62" rx="12" fill="#0b2f6b"/>
+
+  <!-- body -->
+  <rect x="58" y="108" width="140" height="104" rx="22" fill="#ffffff"/>
+
+  <!-- screen with eyes -->
+  <rect x="80" y="126" width="96" height="58" rx="12" fill="#0b2f6b"/>
+  <circle cx="108" cy="155" r="10" fill="#4fe3c1"/>
+  <circle cx="148" cy="155" r="10" fill="#4fe3c1"/>
+</svg>

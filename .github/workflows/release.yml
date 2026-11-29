@@ -4,6 +4,8 @@ name: Release
 #   mbot2-windows-x64.exe, mbot2-linux-x64, mbot2-linux-arm64, mbot2-macos-arm64
 #       standalone command-line tool, no Python needed
 #   mbot2-upload.vsix      VS Code extension with all of the above built in
+# and publishes the extension to the VS Code Marketplace as one package per platform
+# (each with only its own uploader) plus a universal one without any, for other computers.
 #   install.sh, install.ps1   one-line installers for the command-line tool
 #   SHA256SUMS.txt
 # File names carry no version, so .../releases/latest/download/<name> links never go stale.
@@ -104,16 +106,40 @@ jobs:
         working-directory: vscode
         run: |
           npm test
-          mkdir -p ../dist
-          npx --yes @vscode/vsce@3 package --no-dependencies -o ../dist/mbot2-upload.vsix
+          mkdir -p ../dist ../marketplace
+          vsce() { npx --yes @vscode/vsce@4.1.1 package --no-dependencies "$@"; }
+          # All platforms in one file, for the GitHub release.
+          vsce -o ../dist/mbot2-upload.vsix
+          # Marketplace: one package per platform, each with only its own uploader.
+          # Windows on ARM runs the x64 build (see bundledCandidates in lib.js).
+          mv bin ../all-bin
+          for t in linux-x64 linux-arm64 win32-x64 win32-arm64 darwin-arm64; do
+            src=$t; [ $t = win32-arm64 ] && src=win32-x64
+            mkdir -p bin && cp -a ../all-bin/$src bin/$src
+            vsce --target $t -o ../marketplace/mbot2-upload-$t.vsix
+            rm -rf bin
+          done
+          # Everything else (Intel Macs, ...): no built-in uploader; uses an installed mbot2.
+          vsce -o ../marketplace/mbot2-upload-universal.vsix
+          mv ../all-bin bin
+          ls -l ../dist ../marketplace
       - name: Check the extension's built-in copy runs
         run: |
           mkdir unpacked && cd unpacked && unzip -q ../dist/mbot2-upload.vsix
           extension/bin/linux-x64/mbot2 --version
+          cd .. && mkdir unpacked-linux && cd unpacked-linux
+          unzip -q ../marketplace/mbot2-upload-linux-x64.vsix
+          extension/bin/linux-x64/mbot2 --version
+          test "$(ls extension/bin)" = linux-x64
       - uses: actions/upload-artifact@v4
         with:
           name: vsix
           path: dist/mbot2-upload.vsix
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketplace
+          path: marketplace/*.vsix
           if-no-files-found: error
 
   publish:
@@ -128,6 +154,7 @@ jobs:
         with:
           path: out
           merge-multiple: true
+          pattern: "{cli-*,vsix}"
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,6 +165,27 @@ jobs:
           cat SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes \
             --notes-file ../packaging/release-notes.md *
+
+  # Needs a Trusted Publishing policy on the "coletronix" publisher at
+  # https://marketplace.visualstudio.com/manage for this repo and the workflow file
+  # release.yml (no environment). Nothing secret is stored in the repo.
+  marketplace:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: marketplace
+          path: marketplace
+      - name: Publish to the VS Code Marketplace
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath marketplace/*.vsix
 
   # Install from the release just published, exactly as the README tells people to.
   test-install:

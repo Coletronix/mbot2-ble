@@ -1,8 +1,10 @@
 ## Install
 
-**VS Code (easiest):** download **mbot2-upload.vsix** below. In VS Code open the Extensions
-view (`Ctrl+Shift+X`), click the `···` menu at its top → **Install from VSIX…**, and pick the
-file. Nothing else needs installing. Works on Windows, Linux and Apple Silicon Macs.
+**VS Code (easiest):** in the Extensions view (`Ctrl+Shift+X`) search **mBot2 Upload** and
+click **Install**. Nothing else needs installing. Works on Windows, Linux and Apple Silicon Macs.
+
+Without the Marketplace (VSCodium, offline): download **mbot2-upload.vsix** below, then in the
+Extensions view click the `···` menu at its top → **Install from VSIX…** and pick the file.
 
 **Command line only:**
 

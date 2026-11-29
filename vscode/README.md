@@ -40,16 +40,17 @@ output view is stopped before each scan or upload. Close mBlock too.
 
 ## Install
 
-1. Download **[mbot2-upload.vsix](https://github.com/Coletronix/mbot2-ble/releases/latest/download/mbot2-upload.vsix)**
-   (one file for Windows, Linux and Apple Silicon Macs).
-2. In VS Code: Extensions view (`Ctrl+Shift+X`) → `···` menu at the top → **Install from VSIX…**
-   → pick the file. Or from a terminal: `code --install-extension mbot2-upload.vsix`
-   (`codium` for VSCodium).
+In VS Code: Extensions view (`Ctrl+Shift+X`) → search **mBot2 Upload** → **Install**. Or from
+a terminal: `code --install-extension coletronix.mbot2-upload`. Updates arrive automatically.
 
+Without the Marketplace (VSCodium, offline computers): download
+**[mbot2-upload.vsix](https://github.com/Coletronix/mbot2-ble/releases/latest/download/mbot2-upload.vsix)**
+(one file for Windows, Linux and Apple Silicon Macs), then Extensions view → `···` menu at the
+top → **Install from VSIX…** → pick the file (or `codium --install-extension mbot2-upload.vsix`).
 To update, install a newer `.vsix` the same way.
 
 On other computers (Intel Macs, 32-bit Linux) the extension has no built-in uploader; install
-the command-line tool [from source](../README.md#from-source) and it's used automatically.
+the command-line tool [from source](https://github.com/Coletronix/mbot2-ble#from-source) and it's used automatically.
 
 ## Building it
 

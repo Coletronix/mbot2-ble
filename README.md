@@ -21,13 +21,18 @@ You don't need Python, git, or anything else. Pick **one** of these.
 
 ### Option 1: VS Code extension (easiest)
 
-Adds an upload button to VS Code (or VSCodium). Everything it needs is inside one file.
+Adds an upload button to VS Code. Everything it needs is built in.
 
-1. Download **[mbot2-upload.vsix](https://github.com/Coletronix/mbot2-ble/releases/latest/download/mbot2-upload.vsix)**.
-2. In VS Code, open the **Extensions** view (`Ctrl+Shift+X`, or the four-squares icon on the left).
-3. Click the **`···`** menu at the top of that view → **Install from VSIX…** → pick the file you downloaded.
-4. Open a robot program (try [`examples/hello.py`](examples/hello.py)) and click the
+1. In VS Code, open the **Extensions** view (`Ctrl+Shift+X`, or the four-squares icon on the left).
+2. Search for **mBot2 Upload** and click **Install**
+   ([Marketplace page](https://marketplace.visualstudio.com/items?itemName=coletronix.mbot2-upload)).
+3. Open a robot program (try [`examples/hello.py`](examples/hello.py)) and click the
    **cloud button** at the top right of the editor. Pick your robot from the list, and that's it.
+
+No Marketplace (VSCodium, offline computers)? Download
+**[mbot2-upload.vsix](https://github.com/Coletronix/mbot2-ble/releases/latest/download/mbot2-upload.vsix)**
+instead, then in the Extensions view click the **`···`** menu at the top → **Install from VSIX…**
+→ pick the file.
 
 More about the extension: [vscode/README.md](vscode/README.md).
 
@@ -199,5 +204,6 @@ The [Release workflow](.github/workflows/release.yml) builds the standalone prog
 Linux (x64, arm64), Windows and macOS, bundles them into the VS Code extension, publishes a
 GitHub release, and then installs from that release to check the download links. File names
 carry no version, so the `releases/latest/download/...` links in this README always get the
-newest release. To try a build without publishing, run the workflow from the Actions tab
+newest release. It also publishes the extension to the VS Code Marketplace (Trusted
+Publishing from this workflow, so no token is stored; see the `marketplace` job). To try a build without publishing, run the workflow from the Actions tab
 and download the files from the run.

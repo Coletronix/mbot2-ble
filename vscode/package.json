@@ -2,18 +2,36 @@
   "name": "mbot2-upload",
   "displayName": "mBot2 Upload",
   "description": "One-click upload of the open MicroPython file to a Makeblock mBot2 / CyberPi over Bluetooth. Nothing else to install.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "coletronix",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#1257c7",
+    "theme": "dark"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/Coletronix/mbot2-ble.git"
   },
+  "homepage": "https://github.com/Coletronix/mbot2-ble#readme",
+  "bugs": {
+    "url": "https://github.com/Coletronix/mbot2-ble/issues"
+  },
   "engines": {
     "vscode": "^1.75.0"
   },
-  "categories": ["Programming Languages", "Other"],
-  "keywords": ["mbot2", "cyberpi", "makeblock", "micropython", "bluetooth"],
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "mbot2",
+    "cyberpi",
+    "makeblock",
+    "micropython",
+    "bluetooth"
+  ],
   "main": "./extension.js",
   "activationEvents": [],
   "contributes": {
@@ -100,6 +118,6 @@
   },
   "scripts": {
     "test": "node --test test/lib.test.js",
-    "package": "npx --yes @vscode/vsce@3 package --no-dependencies"
+    "package": "npx --yes @vscode/vsce@4.1.1 package --no-dependencies"
   }
 }
