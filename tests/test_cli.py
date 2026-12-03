@@ -85,3 +85,20 @@ def test_bluetooth_message_explains_common_failures():
     msg = "[org.freedesktop.DBus.Error.ServiceUnknown] The name org.bluez was not provided by any .service files"
     assert "systemctl enable --now bluetooth" in bluetooth_message(BleakError(msg))
     assert bluetooth_message(BleakError("weird")) == "Bluetooth: weird"
+
+
+def test_ctrl_c_exit_codes(monkeypatch):
+    """Ctrl-C ends monitoring normally (exit 0, so VS Code shows no error popup), but
+    interrupting anything else, such as the upload itself, is still exit 130."""
+
+    async def monitoring(args):
+        args._monitoring = True
+        raise KeyboardInterrupt
+
+    async def uploading(args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "cmd_monitor", monitoring)
+    assert cli.main(["-d", "x", "monitor"]) == 0
+    monkeypatch.setattr(cli, "cmd_upload", uploading)
+    assert cli.main(["-d", "x", "upload", "f.py", "--monitor"]) == 130

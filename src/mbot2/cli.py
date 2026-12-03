@@ -190,6 +190,7 @@ async def cmd_upload(args) -> int:
 async def monitor(args, reconnect_wait: float = 0.0) -> int:
     """Show the program's print() output (stdout is mirrored over BLE). Ctrl-C to quit."""
     con = Console()
+    args._monitoring = True  # from here on, Ctrl-C is how the user (or the VS Code extension) stops it
     if not getattr(args, "_target", None):  # choose once, up front; reconnects reuse the choice
         args._device = await target_of(args)
     eprint("Monitoring robot output (Ctrl-C to stop).")
@@ -352,7 +353,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return asyncio.run(args.func(args))
     except KeyboardInterrupt:
-        return 130
+        # Monitoring only ends with Ctrl-C, so that's a normal exit. A non-zero code makes VS Code
+        # pop up "terminal process terminated with exit code 130" on every re-upload.
+        return 0 if getattr(args, "_monitoring", False) else 130
     except (RobotError, FileNotFoundError) as e:
         eprint(f"error: {e}")
         return 1
