@@ -256,6 +256,12 @@ class Robot:
         for n, (offset, chunk) in enumerate(parts, start=2):
             await self.transact(P.file_block(offset, chunk), P.Frame.is_file_ack, f"block @{offset}")
             progress(n, total)
+        # Only a restart from here on loads the new file: the firmware swaps the staged file in
+        # at boot. The board may also restart earlier (switching to upload mode can stop the old
+        # program with a "PYB: fast reboot"); that one boots the *previous* staged file. If it
+        # counted, the caller would skip the restart and the robot would run the old program
+        # until the next upload's restart, which loads this one: the "upload twice" bug.
+        self.rebooting.clear()
         await self._prepare("finish")
         return len(data)
 
