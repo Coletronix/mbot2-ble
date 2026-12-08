@@ -276,3 +276,59 @@ def test_forced_write_size_is_respected(monkeypatch):
         assert [len(c) for c in fake_client.chunks] == [40, 40, 16]
 
     asyncio.run(go())
+
+
+class SmallMtuResetClient:
+    """Only reboots when EXEC_RESET arrives in <=20-byte chunks."""
+
+    is_connected = True
+    mtu_size = 247
+
+    def __init__(self, robot: Robot, raise_on_large: bool = False):
+        self.robot = robot
+        self.raise_on_large = raise_on_large
+        self.buf = b""
+        self.chunk_sizes: list[int] = []
+
+    async def write_gatt_char(self, _char, data, response):
+        self.chunk_sizes.append(len(data))
+        if len(data) > SAFE_WRITE_SIZE:
+            if self.raise_on_large:
+                raise BleakError("Invalid Attribute Value Length")
+            return  # silently dropped
+        self.buf += data
+        if self.buf == P.EXEC_RESET:
+            self.robot.rebooting.set()
+            self.buf = b""
+
+
+def test_reboot_falls_back_to_20_byte_writes_on_bleak_error():
+    async def go():
+        r = Robot(log=lambda s: None)
+        r.write_size = WRITE_SIZE
+        client = SmallMtuResetClient(r, raise_on_large=True)
+        r.client = client
+        ok = await r.reboot(wait=0.2)
+        return ok, r, client
+
+    ok, r, client = asyncio.run(go())
+    assert ok is True
+    assert r.write_size == SAFE_WRITE_SIZE
+    assert client.chunk_sizes[0] == len(P.EXEC_RESET)
+    assert client.chunk_sizes[1:] == [20, 20, len(P.EXEC_RESET) - 40]
+
+
+def test_reboot_falls_back_to_20_byte_writes_on_timeout():
+    async def go():
+        r = Robot(log=lambda s: None)
+        r.write_size = WRITE_SIZE
+        client = SmallMtuResetClient(r, raise_on_large=False)
+        r.client = client
+        ok = await r.reboot(wait=0.2)
+        return ok, r, client
+
+    ok, r, client = asyncio.run(go())
+    assert ok is True
+    assert r.write_size == SAFE_WRITE_SIZE
+    assert client.chunk_sizes[0] == len(P.EXEC_RESET)
+    assert client.chunk_sizes[1:] == [20, 20, len(P.EXEC_RESET) - 40]

@@ -254,6 +254,14 @@ class Robot:
             self.dlog(f"TX {piece.hex(' ')}")
             await self.client.write_gatt_char(WRITE, piece, response=self.write_response)
 
+    def _can_size_fallback(self, data: bytes) -> bool:
+        return (
+            not self.disconnected.is_set()
+            and self.write_size > SAFE_WRITE_SIZE
+            and len(data) > SAFE_WRITE_SIZE
+            and not self._size_forced
+        )
+
     async def transact(
         self, data: bytes, match: Callable[[P.Frame], bool], label: str, timeout: float = 3.0, retries: int = 3
     ) -> P.Frame:
@@ -265,12 +273,7 @@ class Robot:
             try:
                 await self.write(data)
             except BleakError:
-                if (
-                    not self.disconnected.is_set()
-                    and self.write_size > SAFE_WRITE_SIZE
-                    and len(data) > SAFE_WRITE_SIZE
-                    and not self._size_forced
-                ):
+                if self._can_size_fallback(data):
                     prev = self.write_size
                     self._size_fallback = True
                     self.write_size = SAFE_WRITE_SIZE
@@ -295,7 +298,7 @@ class Robot:
                 attempt -= 1
                 self.log(f"  {label}: no reply; switching to acknowledged Bluetooth writes")
                 continue
-            if self.write_size > SAFE_WRITE_SIZE and len(data) > SAFE_WRITE_SIZE and not self._size_forced:
+            if self._can_size_fallback(data):
                 # If the OS reported a larger MTU than actually fits, drop to 20-byte writes;
                 # this retry doesn't count.
                 prev = self.write_size
@@ -382,9 +385,33 @@ class Robot:
         self.rebooting.clear()
         try:
             await self.write(P.EXEC_RESET)
+        except BleakError:
+            if self._can_size_fallback(P.EXEC_RESET):
+                prev = self.write_size
+                self._size_fallback = True
+                self.write_size = SAFE_WRITE_SIZE
+                self.log(f"  reset: write failed with {prev}-byte chunks; falling back to {SAFE_WRITE_SIZE}-byte writes")
+                try:
+                    await self.write(P.EXEC_RESET)
+                except Exception:
+                    pass
+                return await self.wait_for_reboot(wait)
         except Exception:
             pass
-        return await self.wait_for_reboot(wait)
+        can_retry = self._can_size_fallback(P.EXEC_RESET)
+        if await self.wait_for_reboot(wait / 2 if can_retry else wait):
+            return True
+        if self._can_size_fallback(P.EXEC_RESET):
+            prev = self.write_size
+            self._size_fallback = True
+            self.write_size = SAFE_WRITE_SIZE
+            self.log(f"  reset: no restart with {prev}-byte writes; falling back to {SAFE_WRITE_SIZE}-byte writes")
+            try:
+                await self.write(P.EXEC_RESET)
+            except Exception:
+                pass
+            return await self.wait_for_reboot(wait / 2)
+        return False
 
 
 def eprint(*a) -> None:
