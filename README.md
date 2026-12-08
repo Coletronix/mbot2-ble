@@ -159,11 +159,13 @@ a key. On a shared computer it may be another student's, so check the name.
   on for each connection; it resets when the robot restarts.
 - Don't `eval` filesystem calls (`os.listdir`…) or import internal modules
   such as `internal_lib`. Both crash/restart the board from the protocol handler.
-- Bluetooth writes: on Linux, 64-byte writes that the robot doesn't acknowledge (fastest).
-  Elsewhere, 20-byte acknowledged writes, because Windows was seen silently dropping
-  unacknowledged ones and the robot rejects writes over 64 bytes. If a command goes
-  unanswered with unacknowledged writes, the tool switches to acknowledged ones by itself.
-  Override with `MBOT2_WRITE_RESPONSE=0|1` and `MBOT2_WRITE_SIZE=N`.
+- Bluetooth writes: uses the negotiated ATT MTU up to 64 bytes (the robot's maximum;
+  automatically falls back to 20-byte writes if a Bluetooth adapter drops or rejects larger
+  chunks). Linux uses unacknowledged writes (fastest); Windows and macOS default to
+  acknowledged writes because Windows was seen silently dropping unacknowledged ones, and
+  Windows 11+ requests `ThroughputOptimized` connection parameters to lower round-trip
+  latency. If a command goes unanswered with unacknowledged writes, the tool switches to
+  acknowledged ones by itself. Override with `MBOT2_WRITE_RESPONSE=0|1` and `MBOT2_WRITE_SIZE=N`.
 - Problems? Run with `-v` (e.g. `mbot2 -v upload prog.py`) to log the connection settings
   and every packet, and include that output in a bug report.
 - Only one BLE client at a time: close mBlock first. On Windows, if a robot was
