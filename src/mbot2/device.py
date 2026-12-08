@@ -12,6 +12,7 @@ from typing import Callable
 
 from bleak import BleakClient, BleakScanner
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 
 from . import protocol as P
 
@@ -96,6 +97,9 @@ class Robot:
         self.ready = asyncio.Event()  # board announced itself after a boot
         self.disconnected = asyncio.Event()
         self.write_size = WRITE_SIZE
+        self._size_forced = False
+        self._size_fallback = False
+        self._winrt_conn_req = None
         self.closed = False
         # Unacknowledged writes are ~3x faster and work with BlueZ, but Windows was seen silently
         # dropping them for this robot, so elsewhere default to acknowledged writes. Either way,
@@ -115,31 +119,89 @@ class Robot:
     async def __aexit__(self, *exc) -> None:
         await self.close()
 
+    def _negotiated_write_size(self) -> int:
+        if self._size_forced:
+            return self.write_size
+        if self._size_fallback:
+            return SAFE_WRITE_SIZE
+        mtu = getattr(self.client, "mtu_size", None)
+        if isinstance(mtu, int) and mtu > 3:
+            return max(SAFE_WRITE_SIZE, min(WRITE_SIZE, mtu - 3))
+        return self.write_size
+
+    def _request_winrt_throughput(self) -> str:
+        """Ask Windows (Win11+) for ThroughputOptimized BLE connection parameters (~15 ms
+        instead of the 30-60 ms Balanced default). Kept open until close()."""
+        if sys.platform != "win32" or self.client is None:
+            return ""
+        requester = getattr(getattr(self.client, "_backend", None), "_requester", None)
+        if requester is None:
+            return ""
+        try:
+            from winrt.windows.devices.bluetooth import BluetoothLEPreferredConnectionParameters
+
+            req = requester.request_preferred_connection_parameters(
+                BluetoothLEPreferredConnectionParameters.throughput_optimized
+            )
+            self._winrt_conn_req = req
+            status = getattr(getattr(req, "status", None), "name", getattr(req, "status", "?"))
+            return f"conn_param_req={status}"
+        except Exception as e:
+            return f"conn_param_req=err({e})"
+
+    def _winrt_conn_summary(self) -> str:
+        if sys.platform != "win32" or self.client is None:
+            return ""
+        requester = getattr(getattr(self.client, "_backend", None), "_requester", None)
+        if requester is None:
+            return ""
+        try:
+            params = requester.get_connection_parameters()
+            if params is not None:
+                return f"conn_interval={params.connection_interval * 1.25:.2f}ms latency={params.connection_latency}"
+        except Exception:
+            pass
+        return ""
+
     async def connect(self) -> None:
         dev = self.target if isinstance(self.target, BLEDevice) else await find(self.target)
         name = getattr(dev, "name", None) or getattr(dev, "address", dev)
         self.log(f"Connecting to {name}...")
-        self.client = BleakClient(dev, timeout=20, disconnected_callback=lambda c: self.disconnected.set())
+        self.client = BleakClient(
+            dev, services=[SERVICE], timeout=20, disconnected_callback=lambda c: self.disconnected.set()
+        )
         await self.client.connect()
-        self.write_size = SAFE_WRITE_SIZE
+        winrt_req_info = self._request_winrt_throughput()
         if sys.platform.startswith("linux"):
-            # BlueZ: run the MTU exchange explicitly; then 64-byte writes (the robot's maximum,
-            # verified on hardware) are safe and ~3x faster.
+            # BlueZ: run the MTU exchange explicitly so 64-byte writes (the robot's maximum,
+            # verified on hardware) are safe.
             try:
                 await self.client._backend._acquire_mtu()  # type: ignore[attr-defined]
-                self.write_size = max(SAFE_WRITE_SIZE, min(WRITE_SIZE, self.client.mtu_size - 3))
             except Exception:
                 pass
-        # Elsewhere the reported MTU may not be what was negotiated yet, and an oversized write
-        # gets split or dropped by the OS, so the robot never sees a whole frame. Stay at 20.
+        await self.client.start_notify(NOTIFY, self._on_notify)
         if os.environ.get("MBOT2_WRITE_SIZE"):
             self.write_size = max(1, min(WRITE_SIZE, int(os.environ["MBOT2_WRITE_SIZE"])))
-        await self.client.start_notify(NOTIFY, self._on_notify)
+            self._size_forced = True
+        else:
+            self.write_size = SAFE_WRITE_SIZE
+            self.write_size = self._negotiated_write_size()
         self.log(f"Connected ({self.client.address}).")
+        extra = [s for s in (winrt_req_info, self._winrt_conn_summary()) if s]
+        try:
+            write_char = self.client.services.get_characteristic(WRITE)
+            if write_char is not None:
+                extra.append(
+                    f"write_props={','.join(write_char.properties)} "
+                    f"max_wwr={write_char.max_write_without_response_size}"
+                )
+        except Exception:
+            pass
         self.dlog(
             f"platform={sys.platform} python={sys.version.split()[0]} bleak={_bleak_version()} "
             f"mtu={self.client.mtu_size} "
             f"write_size={self.write_size} write_response={self.write_response}"
+            + (f" {' '.join(extra)}" if extra else "")
         )
 
     def dlog(self, msg: str) -> None:
@@ -148,6 +210,12 @@ class Robot:
 
     async def close(self) -> None:
         self.closed = True  # BlueZ may keep delivering to a stale handler after a reconnect
+        if self._winrt_conn_req is not None:
+            try:
+                self._winrt_conn_req.close()
+            except Exception:
+                pass
+            self._winrt_conn_req = None
         if self.client and self.client.is_connected:
             try:
                 await self.client.disconnect()
@@ -177,6 +245,10 @@ class Robot:
     async def write(self, data: bytes) -> None:
         if not self.client or not self.client.is_connected:
             raise RobotError("Bluetooth connection to the robot was lost.")
+        size = self._negotiated_write_size()
+        if size != self.write_size:
+            self.dlog(f"write_size updated: {self.write_size} -> {size} (mtu={getattr(self.client, 'mtu_size', '?')})")
+            self.write_size = size
         for i in range(0, len(data), self.write_size):
             piece = data[i : i + self.write_size]
             self.dlog(f"TX {piece.hex(' ')}")
@@ -190,7 +262,22 @@ class Robot:
             attempt += 1
             while not self.frames.empty():  # drop stale replies
                 self.frames.get_nowait()
-            await self.write(data)
+            try:
+                await self.write(data)
+            except BleakError:
+                if (
+                    not self.disconnected.is_set()
+                    and self.write_size > SAFE_WRITE_SIZE
+                    and len(data) > SAFE_WRITE_SIZE
+                    and not self._size_forced
+                ):
+                    prev = self.write_size
+                    self._size_fallback = True
+                    self.write_size = SAFE_WRITE_SIZE
+                    attempt -= 1
+                    self.log(f"  {label}: write failed with {prev}-byte chunks; falling back to {SAFE_WRITE_SIZE}-byte writes")
+                    continue
+                raise
             deadline = time.monotonic() + timeout
             while (left := deadline - time.monotonic()) > 0:
                 try:
@@ -207,6 +294,15 @@ class Robot:
                 self.write_response = True
                 attempt -= 1
                 self.log(f"  {label}: no reply; switching to acknowledged Bluetooth writes")
+                continue
+            if self.write_size > SAFE_WRITE_SIZE and len(data) > SAFE_WRITE_SIZE and not self._size_forced:
+                # If the OS reported a larger MTU than actually fits, drop to 20-byte writes;
+                # this retry doesn't count.
+                prev = self.write_size
+                self._size_fallback = True
+                self.write_size = SAFE_WRITE_SIZE
+                attempt -= 1
+                self.log(f"  {label}: no reply with {prev}-byte writes; falling back to {SAFE_WRITE_SIZE}-byte writes")
                 continue
             self.log(f"  {label}: no reply (attempt {attempt}/{retries})")
         raise RobotError(
